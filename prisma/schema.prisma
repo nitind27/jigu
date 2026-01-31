@@ -1,0 +1,496 @@
+// Prisma Schema for ProERP SaaS System
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Institution {
+  id                    Int      @id @default(autoincrement())
+  name                  String   @db.VarChar(255)
+  code                  String   @unique @db.VarChar(50)
+  type                  InstitutionType
+  address               String?  @db.Text
+  phone                 String?  @db.VarChar(20)
+  email                 String?  @db.VarChar(255)
+  website               String?  @db.VarChar(255)
+  logoUrl               String?  @db.VarChar(500) @map("logo_url")
+  subscriptionPlan      SubscriptionPlan @default(basic) @map("subscription_plan")
+  subscriptionStatus    SubscriptionStatus @default(active) @map("subscription_status")
+  subscriptionExpiresAt DateTime? @map("subscription_expires_at")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  users         User[]
+  departments   Department[]
+  courses       Course[]
+  students      Student[]
+  faculty       Faculty[]
+  subjects      Subject[]
+  classes       Class[]
+  attendance    Attendance[]
+  exams         Exam[]
+  examResults   ExamResult[]
+  feeStructures FeeStructure[]
+  feePayments   FeePayment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@map("institutions")
+}
+
+model User {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int      @map("tenant_id")
+  email         String   @unique @db.VarChar(255)
+  passwordHash  String   @map("password_hash") @db.VarChar(255)
+  role          UserRole
+  firstName     String   @map("first_name") @db.VarChar(100)
+  lastName      String   @map("last_name") @db.VarChar(100)
+  phone         String?  @db.VarChar(20)
+  avatarUrl     String?  @map("avatar_url") @db.VarChar(500)
+  isActive      Boolean  @default(true) @map("is_active")
+  emailVerified Boolean  @default(false) @map("email_verified")
+  lastLogin     DateTime? @map("last_login")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  institution   Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student       Student?
+  faculty       Faculty?
+  departmentHead Department[]
+  classesCreated Class[]
+  attendanceMarked Attendance[]
+  examsCreated  Exam[]
+  notificationsCreated Notification[] @relation("NotificationCreator")
+  notificationsReceived Notification[] @relation("NotificationTarget")
+  auditLogs     AuditLog[]
+
+  @@index([tenantId, role])
+  @@index([email])
+  @@map("users")
+}
+
+model Department {
+  id          Int     @id @default(autoincrement())
+  tenantId    Int     @map("tenant_id")
+  name        String  @db.VarChar(255)
+  code        String  @db.VarChar(50)
+  headId      Int?    @map("head_id")
+  description String? @db.Text
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  head        User?       @relation(fields: [headId], references: [id], onDelete: SetNull)
+  courses     Course[]
+  faculty     Faculty[]
+
+  @@unique([tenantId, code])
+  @@map("departments")
+}
+
+model Course {
+  id              Int     @id @default(autoincrement())
+  tenantId        Int     @map("tenant_id")
+  departmentId    Int     @map("department_id")
+  name            String  @db.VarChar(255)
+  code            String  @db.VarChar(50)
+  durationYears   Int     @map("duration_years")
+  totalSemesters  Int     @map("total_semesters")
+  description     String? @db.Text
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  institution   Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  department    Department  @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  students      Student[]
+  subjects      Subject[]
+  classes       Class[]
+  exams         Exam[]
+  feeStructures FeeStructure[]
+
+  @@unique([tenantId, code])
+  @@map("courses")
+}
+
+model Student {
+  id               Int           @id @default(autoincrement())
+  tenantId         Int           @map("tenant_id")
+  userId           Int           @unique @map("user_id")
+  studentId        String        @map("student_id") @db.VarChar(50)
+  courseId         Int           @map("course_id")
+  batchYear        Int           @map("batch_year")
+  currentSemester  Int           @default(1) @map("current_semester")
+  admissionDate    DateTime      @map("admission_date") @db.Date
+  dateOfBirth      DateTime?     @map("date_of_birth") @db.Date
+  gender           Gender?
+  bloodGroup       String?       @map("blood_group") @db.VarChar(5)
+  address          String?       @db.Text
+  guardianName     String?       @map("guardian_name") @db.VarChar(255)
+  guardianPhone    String?       @map("guardian_phone") @db.VarChar(20)
+  guardianEmail    String?       @map("guardian_email") @db.VarChar(255)
+  emergencyContact String?       @map("emergency_contact") @db.VarChar(20)
+  status           StudentStatus @default(active)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  attendance  Attendance[]
+  examResults ExamResult[]
+  feePayments FeePayment[]
+
+  @@unique([tenantId, studentId])
+  @@index([tenantId, courseId, batchYear])
+  @@map("students")
+}
+
+model Faculty {
+  id               Int           @id @default(autoincrement())
+  tenantId         Int           @map("tenant_id")
+  userId           Int           @unique @map("user_id")
+  employeeId       String        @map("employee_id") @db.VarChar(50)
+  departmentId     Int           @map("department_id")
+  designation      String?       @db.VarChar(100)
+  qualification    String?       @db.VarChar(255)
+  experienceYears  Int           @default(0) @map("experience_years")
+  specialization   String?       @db.Text
+  joiningDate      DateTime      @map("joining_date") @db.Date
+  salary           Decimal?      @db.Decimal(10, 2)
+  status           FacultyStatus @default(active)
+  createdAt        DateTime      @default(now()) @map("created_at")
+  updatedAt        DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department  Department  @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  classes     Class[]
+
+  @@unique([tenantId, employeeId])
+  @@map("faculty")
+}
+
+model Subject {
+  id          Int         @id @default(autoincrement())
+  tenantId    Int         @map("tenant_id")
+  courseId    Int         @map("course_id")
+  name        String      @db.VarChar(255)
+  code        String      @db.VarChar(50)
+  semester    Int
+  credits     Int         @default(0)
+  type        SubjectType @default(theory)
+  description String?     @db.Text
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  classes     Class[]
+  examResults ExamResult[]
+
+  @@unique([tenantId, code, semester])
+  @@map("subjects")
+}
+
+model Class {
+  id           Int      @id @default(autoincrement())
+  tenantId     Int      @map("tenant_id")
+  subjectId    Int      @map("subject_id")
+  facultyId    Int      @map("faculty_id")
+  courseId     Int      @map("course_id")
+  semester     Int
+  batchYear    Int      @map("batch_year")
+  academicYear String   @map("academic_year") @db.VarChar(10)
+  roomNumber   String?  @map("room_number") @db.VarChar(50)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  subject     Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  faculty     Faculty      @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation(fields: [facultyId], references: [id], onDelete: Cascade)
+  attendance  Attendance[]
+
+  @@index([tenantId, courseId, semester, batchYear])
+  @@map("classes")
+}
+
+model Attendance {
+  id        Int              @id @default(autoincrement())
+  tenantId  Int              @map("tenant_id")
+  classId   Int              @map("class_id")
+  studentId Int              @map("student_id")
+  date      DateTime         @db.Date
+  status    AttendanceStatus
+  markedBy  Int              @map("marked_by")
+  markedAt  DateTime         @default(now()) @map("marked_at")
+  notes     String?          @db.Text
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  class       Class       @relation(fields: [classId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  marker      User        @relation(fields: [markedBy], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, classId, studentId, date])
+  @@index([tenantId, date])
+  @@index([tenantId, studentId, date])
+  @@map("attendance")
+}
+
+model Exam {
+  id           Int        @id @default(autoincrement())
+  tenantId     Int        @map("tenant_id")
+  name         String     @db.VarChar(255)
+  type         ExamType
+  courseId     Int        @map("course_id")
+  semester     Int
+  academicYear String     @map("academic_year") @db.VarChar(10)
+  startDate    DateTime   @map("start_date") @db.Date
+  endDate      DateTime   @map("end_date") @db.Date
+  status       ExamStatus @default(scheduled)
+  createdBy    Int        @map("created_by")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  creator     User         @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+  results     ExamResult[]
+
+  @@index([tenantId, startDate, endDate])
+  @@map("exams")
+}
+
+model ExamResult {
+  id            Int      @id @default(autoincrement())
+  tenantId      Int      @map("tenant_id")
+  examId        Int      @map("exam_id")
+  studentId     Int      @map("student_id")
+  subjectId     Int      @map("subject_id")
+  marksObtained Decimal  @map("marks_obtained") @db.Decimal(5, 2)
+  maxMarks      Decimal  @map("max_marks") @db.Decimal(5, 2)
+  grade         String?  @db.VarChar(5)
+  remarks       String?  @db.Text
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  exam        Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
+  student     Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject     Subject     @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, examId, studentId, subjectId])
+  @@map("exam_results")
+}
+
+model FeeStructure {
+  id           Int         @id @default(autoincrement())
+  tenantId     Int         @map("tenant_id")
+  courseId     Int         @map("course_id")
+  semester     Int
+  academicYear String      @map("academic_year") @db.VarChar(10)
+  tuitionFee   Decimal     @default(0) @map("tuition_fee") @db.Decimal(10, 2)
+  labFee       Decimal     @default(0) @map("lab_fee") @db.Decimal(10, 2)
+  libraryFee   Decimal     @default(0) @map("library_fee") @db.Decimal(10, 2)
+  sportsFee    Decimal     @default(0) @map("sports_fee") @db.Decimal(10, 2)
+  otherFees    Decimal     @default(0) @map("other_fees") @db.Decimal(10, 2)
+  dueDate      DateTime    @map("due_date") @db.Date
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  // Relations
+  institution Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  course      Course       @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  payments    FeePayment[]
+
+  @@unique([tenantId, courseId, semester, academicYear])
+  @@map("fee_structures")
+}
+
+model FeePayment {
+  id              Int           @id @default(autoincrement())
+  tenantId        Int           @map("tenant_id")
+  studentId       Int           @map("student_id")
+  feeStructureId  Int           @map("fee_structure_id")
+  amountPaid      Decimal       @map("amount_paid") @db.Decimal(10, 2)
+  paymentMethod   PaymentMethod @map("payment_method")
+  transactionId   String?       @map("transaction_id") @db.VarChar(255)
+  paymentDate     DateTime      @map("payment_date") @db.Date
+  status          PaymentStatus @default(pending)
+  receiptNumber   String?       @map("receipt_number") @db.VarChar(100)
+  notes           String?       @db.Text
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  // Relations
+  institution  Institution  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  feeStructure FeeStructure @relation(fields: [feeStructureId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, paymentDate])
+  @@index([tenantId, studentId])
+  @@map("fee_payments")
+}
+
+model Notification {
+  id           Int              @id @default(autoincrement())
+  tenantId     Int              @map("tenant_id")
+  title        String           @db.VarChar(255)
+  message      String           @db.Text
+  type         NotificationType @default(info)
+  targetRole   TargetRole       @default(all) @map("target_role")
+  targetUserId Int?             @map("target_user_id")
+  isRead       Boolean          @default(false) @map("is_read")
+  createdBy    Int              @map("created_by")
+  createdAt    DateTime         @default(now()) @map("created_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  targetUser  User?       @relation("NotificationTarget", fields: [targetUserId], references: [id], onDelete: Cascade)
+  creator     User        @relation("NotificationCreator", fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, targetRole, isRead])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  tenantId   Int      @map("tenant_id")
+  userId     Int      @map("user_id")
+  action     String   @db.VarChar(100)
+  tableName  String   @map("table_name") @db.VarChar(100)
+  recordId   Int?     @map("record_id")
+  oldValues  Json?    @map("old_values")
+  newValues  Json?    @map("new_values")
+  ipAddress  String?  @map("ip_address") @db.VarChar(45)
+  userAgent  String?  @map("user_agent") @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  institution Institution @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, createdAt])
+  @@index([tenantId, tableName, createdAt])
+  @@map("audit_logs")
+}
+
+// Enums
+enum InstitutionType {
+  school
+  college
+  university
+}
+
+enum SubscriptionPlan {
+  basic
+  premium
+  enterprise
+}
+
+enum SubscriptionStatus {
+  active
+  inactive
+  suspended
+}
+
+enum UserRole {
+  super_admin
+  institution_admin
+  faculty
+  student
+  parent
+}
+
+enum Gender {
+  male
+  female
+  other
+}
+
+enum StudentStatus {
+  active
+  inactive
+  graduated
+  dropped
+}
+
+enum FacultyStatus {
+  active
+  inactive
+  on_leave
+}
+
+enum SubjectType {
+  theory
+  practical
+  project
+}
+
+enum AttendanceStatus {
+  present
+  absent
+  late
+  excused
+}
+
+enum ExamType {
+  internal
+  external
+  final
+  quiz
+}
+
+enum ExamStatus {
+  scheduled
+  ongoing
+  completed
+  cancelled
+}
+
+enum PaymentMethod {
+  cash
+  card
+  upi
+  bank_transfer
+  online
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  failed
+  refunded
+}
+
+enum NotificationType {
+  info
+  warning
+  success
+  error
+}
+
+enum TargetRole {
+  all
+  faculty
+  student
+  parent
+}
